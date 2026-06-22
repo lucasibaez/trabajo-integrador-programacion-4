@@ -1,5 +1,85 @@
+# =========================
+# Python / FastAPI
+# =========================
 venv/
+.venv/
+ENV/
+env/
+
 __pycache__/
 *.pyc
-.vscode/
+*.pyo
+*.pyd
+*.so
+
+.pytest_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# =========================
+# Variables de entorno
+# =========================
 .env
+.env.*
+!.env.example
+
+# =========================
+# IDEs
+# =========================
+.vscode/
+.idea/
+
+# =========================
+# Logs
+# =========================
+*.log
+logs/
+
+# =========================
+# Base de datos local
+# =========================
+*.db
+*.sqlite
+*.sqlite3
+
+# =========================
+# Frontend (Node.js / React / Vite)
+# =========================
+node_modules/
+
+dist/
+build/
+
+.npm/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Vite
+.vite/
+
+# =========================
+# Sistema operativo
+# =========================
+.DS_Store
+Thumbs.db
+
+# =========================
+# Archivos temporales
+# =========================
+tmp/
+temp/
+*.tmp
+
+# =========================
+# Cachés
+# =========================
+.cache/
+.parcel-cache/
+
+# =========================
+# Archivos de configuración locales
+# =========================
+*.local

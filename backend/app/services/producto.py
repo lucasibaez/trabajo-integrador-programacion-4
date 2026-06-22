@@ -1,7 +1,6 @@
 from datetime import datetime
 from fastapi import HTTPException
-from sqlmodel import Session, select
-from sqlalchemy.orm import selectinload
+from sqlmodel import select
 
 from app.core.unit_of_work import UnitOfWork
 
@@ -15,16 +14,12 @@ from app.repositorios.producto_repository import ProductoRepository
 
 
 # =========================================================
-# GET ALL
+# LISTAR PRODUCTOS
 # =========================================================
-def listar_productos_service(session: Session, nombre=None, disponible=None, offset=0, limit=10):
+def listar_productos_service(session, nombre=None, disponible=None, offset=0, limit=10, categoria_id=None):
 
     statement = (
         select(Producto)
-        .options(
-            selectinload(Producto.categorias),
-            selectinload(Producto.ingredientes)
-        )
         .where(Producto.deleted_at == None)
     )
 
@@ -33,16 +28,32 @@ def listar_productos_service(session: Session, nombre=None, disponible=None, off
 
     if disponible is not None:
         statement = statement.where(Producto.disponible == disponible)
-
+      # 🔥 FILTRO POR CATEGORIA
+    if categoria_id is not None:
+        statement = statement.where(
+            Producto.id.in_(
+                select(ProductoCategoria.producto_id).where(
+                    ProductoCategoria.categoria_id == categoria_id
+                )
+            )
+        )
     total = len(session.exec(statement).all())
 
     statement = statement.offset(offset).limit(limit)
 
     productos = session.exec(statement).all()
 
-    for p in productos:
-        p.categorias = [c for c in p.categorias if c.deleted_at is None]
-        p.ingredientes = [i for i in p.ingredientes if i.deleted_at is None]
+    for producto in productos:
+
+        producto.categorias = [
+            c for c in producto.categorias
+            if c.deleted_at is None
+        ]
+
+        producto.ingredientes = [
+            i for i in producto.ingredientes
+            if i.deleted_at is None
+        ]
 
     return {
         "total": total,
@@ -53,36 +64,20 @@ def listar_productos_service(session: Session, nombre=None, disponible=None, off
 
 
 # =========================================================
-# GET BY ID
+# OBTENER POR ID
 # =========================================================
-def obtener_producto_service(
-    session: Session,
-    producto_id: int,
-    incluir_relaciones: bool = True
-):
+def obtener_producto_service(session, producto_id: int, incluir_relaciones: bool = True):
 
     statement = select(Producto).where(
         Producto.id == producto_id,
         Producto.deleted_at == None
     )
 
-    # =========================================================
-    # RELACIONES OPCIONALES
-    # =========================================================
-    if incluir_relaciones:
-        statement = statement.options(
-            selectinload(Producto.categorias),
-            selectinload(Producto.ingredientes)
-        )
-
     producto = session.exec(statement).first()
 
     if not producto:
         raise HTTPException(404, "Producto no encontrado")
 
-    # =========================================================
-    # LIMPIEZA RELACIONES
-    # =========================================================
     if incluir_relaciones:
 
         producto.categorias = [
@@ -96,215 +91,258 @@ def obtener_producto_service(
         ]
 
     else:
-
         producto.categorias = []
         producto.ingredientes = []
 
     return producto
 
+
 # =========================================================
 # CREATE
 # =========================================================
-def crear_producto_service(session: Session, data, validar_relaciones=True):
+def crear_producto_service(session, data):
 
-    try:
+    repo = ProductoRepository(session)
 
-        repo = ProductoRepository(session)
+    with UnitOfWork(session):
 
-        with UnitOfWork(session):
+        producto = Producto(
+            nombre=data.nombre,
+            descripcion=data.descripcion,
+            precio_base=data.precio_base,
+            imagenes_url=data.imagenes_url,
+            disponible=data.disponible,
+            unidad_medida_id=data.unidad_medida_id, 
+            stock_cantidad=data.stock_cantidad,
+        )
 
-            producto = Producto(
-                nombre=data.nombre,
-                descripcion=data.descripcion,
-                precio_base=data.precio_base,
-                imagenes_url=data.imagenes_url,
-                disponible=data.disponible,
-                stock_cantidad=data.stock_cantidad,
+        repo.crear(producto)
+
+        session.flush()
+
+        # =========================
+        # CATEGORIAS
+        # =========================
+        for cat in data.categorias:
+
+            c = session.get(Categoria, cat["id"])
+
+            if not c or c.deleted_at:
+                raise HTTPException(
+                    404,
+                    f"Categoria {cat['id']}"
+                )
+
+            session.add(
+                ProductoCategoria(
+                    producto_id=producto.id,
+                    categoria_id=cat["id"],
+                    es_principal=cat["es_principal"]
+                )
             )
 
-            repo.crear(producto)
-            session.flush()
+        # =========================
+        # INGREDIENTES
+        # =========================
+        for ing in data.ingredientes:
 
-            for cat in data.categorias:
+            i = session.get(Ingrediente, ing["id"])
 
-                if validar_relaciones:
-                    c = session.get(Categoria, cat.id)
-                    if not c or c.deleted_at:
-                        raise HTTPException(404, f"Categoria {cat.id}")
-
-                session.add(
-                    ProductoCategoria(
-                        producto_id=producto.id,
-                        categoria_id=cat.id,
-                        es_principal=cat.es_principal
-                    )
+            if not i or i.deleted_at:
+                raise HTTPException(
+                    404,
+                    f"Ingrediente {ing['id']}"
                 )
 
-            for ing in data.ingredientes:
+            session.add(
+                ProductoIngrediente(
+                    producto_id=producto.id,
+                    ingrediente_id=ing["id"],
+                    cantidad=ing.get("cantidad", 0),
+                    unidad_medida_id=ing.get("unidad_medida_id"),
+                    es_removible=ing.get("es_removible", True)
 
-                if validar_relaciones:
-                    i = session.get(Ingrediente, ing.id)
-                    if not i or i.deleted_at:
-                        raise HTTPException(404, f"Ingrediente {ing.id}")
-
-                session.add(
-                    ProductoIngrediente(
-                        producto_id=producto.id,
-                        ingrediente_id=ing.id,
-                        es_removible=ing.es_removible
-                    )
                 )
+            )
 
-        return obtener_producto_service(session, producto.id)
-
-    except Exception as e:
-
-        if isinstance(e, HTTPException):
-            raise e
-
-        raise HTTPException(500, "Error creando producto")
+    return obtener_producto_service(session, producto.id)
 
 
 # =========================================================
 # UPDATE
 # =========================================================
-def actualizar_producto_service(session: Session, producto_id: int, data):
+def actualizar_producto_service(session, producto_id: int, data):
 
-    try:
+    repo = ProductoRepository(session)
 
-        repo = ProductoRepository(session)
+    producto = repo.obtener_por_id(producto_id)
 
-        producto = repo.obtener_por_id(producto_id)
+    if not producto or producto.deleted_at:
+        raise HTTPException(404, "Producto no encontrado")
 
-        if not producto or producto.deleted_at:
-            raise HTTPException(404, "Producto no encontrado")
+    with UnitOfWork(session):
 
-        with UnitOfWork(session):
+        if data.nombre is not None:
+            producto.nombre = data.nombre
 
-            if data.nombre is not None:
-                producto.nombre = data.nombre
+        if data.descripcion is not None:
+            producto.descripcion = data.descripcion
 
-            if data.descripcion is not None:
-                producto.descripcion = data.descripcion
+        if data.precio_base is not None:
+            producto.precio_base = data.precio_base
 
-            if data.precio_base is not None:
-                producto.precio_base = data.precio_base
+        if data.imagenes_url is not None:
+            producto.imagenes_url = data.imagenes_url
 
-            if data.imagenes_url is not None:
-                producto.imagenes_url = data.imagenes_url
+        if data.disponible is not None:
+            producto.disponible = data.disponible
 
-            if data.disponible is not None:
-                producto.disponible = data.disponible
+        if data.stock_cantidad is not None:
+            producto.stock_cantidad = data.stock_cantidad
 
-            if data.stock_cantidad is not None:
-                producto.stock_cantidad = data.stock_cantidad
+        producto.updated_at = datetime.utcnow()
 
-            producto.updated_at = datetime.utcnow()
+        # =========================
+        # RELACIONES CATEGORIAS
+        # =========================
+        if data.categorias is not None:
 
-            if data.categorias is not None:
+            repo.eliminar_relaciones_categoria(producto_id)
 
-                repo.eliminar_relaciones_categoria(producto_id)
+            for cat in data.categorias:
 
-                for cat in data.categorias:
+                c = session.get(Categoria, cat["id"])
 
-                    c = session.get(Categoria, cat.id)
-                    if not c or c.deleted_at:
-                        raise HTTPException(404, f"Categoria {cat.id}")
-
-                    session.add(
-                        ProductoCategoria(
-                            producto_id=producto.id,
-                            categoria_id=cat.id,
-                            es_principal=cat.es_principal
-                        )
+                if not c or c.deleted_at:
+                    raise HTTPException(
+                        404,
+                        f"Categoria {cat['id']}"
                     )
 
-            if data.ingredientes is not None:
+                session.add(
+                    ProductoCategoria(
+                        producto_id=producto.id,
+                        categoria_id=cat["id"],
+                        es_principal=cat["es_principal"]
+                    )
+                )
 
-                repo.eliminar_relaciones_ingrediente(producto_id)
+        # =========================
+        # RELACIONES INGREDIENTES
+        # =========================
+        if data.ingredientes is not None:
 
-                for ing in data.ingredientes:
+            repo.eliminar_relaciones_ingrediente(producto_id)
 
-                    i = session.get(Ingrediente, ing.id)
-                    if not i or i.deleted_at:
-                        raise HTTPException(404, f"Ingrediente {ing.id}")
+            for ing in data.ingredientes:
 
-                    session.add(
-                        ProductoIngrediente(
-                            producto_id=producto.id,
-                            ingrediente_id=ing.id,
-                            es_removible=ing.es_removible
-                        )
+                i = session.get(Ingrediente, ing["id"])
+
+                if not i or i.deleted_at:
+                    raise HTTPException(
+                        404,
+                        f"Ingrediente {ing['id']}"
                     )
 
-            session.add(producto)
-            session.flush()
+                session.add(
+                    ProductoIngrediente(
+                        producto_id=producto.id,
+                        ingrediente_id=ing["id"],
+                        cantidad=ing.get("cantidad", 0),
+                        unidad_medida_id=ing.get("unidad_medida_id"),
+                        es_removible=ing.get("es_removible", True)
+                    )
+                )
 
-        return obtener_producto_service(session, producto.id)
+        session.add(producto)
 
-    except Exception as e:
+        session.flush()
 
-        if isinstance(e, HTTPException):
-            raise e
-
-        raise HTTPException(500, str(e))
+    return obtener_producto_service(session, producto.id)
 
 
 # =========================================================
 # DELETE (SOFT)
 # =========================================================
-def eliminar_producto_service(session: Session, producto_id: int):
+def eliminar_producto_service(session, producto_id: int):
 
-    try:
+    producto = session.get(Producto, producto_id)
 
-        producto = session.get(Producto, producto_id)
+    if not producto or producto.deleted_at:
+        raise HTTPException(404, "Producto no encontrado")
 
-        if not producto or producto.deleted_at:
-            raise HTTPException(404, "Producto no encontrado")
+    with UnitOfWork(session):
 
-        with UnitOfWork(session):
+        producto.deleted_at = datetime.utcnow()
+        producto.disponible = False
+        producto.updated_at = datetime.utcnow()
 
-            producto.deleted_at = datetime.utcnow()
-            producto.disponible = False
-            producto.updated_at = datetime.utcnow()
+        session.add(producto)
 
-            session.add(producto)
-
-        return {"ok": True}
-
-    except Exception as e:
-
-        if isinstance(e, HTTPException):
-            raise e
-
-        raise HTTPException(500, "Error eliminando producto")
+    return {"ok": True}
 
 
 # =========================================================
 # RESTORE
 # =========================================================
-def restaurar_producto_service(session: Session, producto_id: int):
+def restaurar_producto_service(session, producto_id: int):
 
-    try:
+    producto = session.get(Producto, producto_id)
 
-        producto = session.get(Producto, producto_id)
+    if not producto or not producto.deleted_at:
+        raise HTTPException(404, "Producto no eliminado")
 
-        if not producto or not producto.deleted_at:
-            raise HTTPException(404, "Producto no eliminado")
+    with UnitOfWork(session):
 
-        with UnitOfWork(session):
+        producto.deleted_at = None
+        producto.disponible = True
+        producto.updated_at = datetime.utcnow()
 
-            producto.deleted_at = None
-            producto.disponible = True
-            producto.updated_at = datetime.utcnow()
+        session.add(producto)
 
-            session.add(producto)
+    return obtener_producto_service(session, producto.id)
 
-        return obtener_producto_service(session, producto_id)
 
-    except Exception as e:
+# =========================================================
+# ACTUALIZAR STOCK
+# =========================================================
+def actualizar_stock_service(session, producto_id: int, cantidad: int):
 
-        if isinstance(e, HTTPException):
-            raise e
+    producto = session.get(Producto, producto_id)
 
-        raise HTTPException(500, "Error restaurando producto")
+    if not producto or producto.deleted_at:
+        raise HTTPException(404, "Producto no encontrado")
+
+    nuevo_stock = producto.stock_cantidad + cantidad
+
+    if nuevo_stock < 0:
+        raise HTTPException(400, "Stock inválido")
+
+    with UnitOfWork(session):
+        producto.stock_cantidad = nuevo_stock
+        producto.updated_at = datetime.utcnow()
+        session.add(producto)
+        session.flush()
+        session.refresh(producto)
+
+    return producto
+
+
+# =========================================================
+# ACTUALIZAR DISPONIBILIDAD
+# =========================================================
+def actualizar_disponibilidad_service(session, producto_id: int, disponible: bool):
+
+    producto = session.get(Producto, producto_id)
+
+    if not producto or producto.deleted_at:
+        raise HTTPException(404, "Producto no encontrado")
+
+    with UnitOfWork(session):
+        producto.disponible = disponible
+        producto.updated_at = datetime.utcnow()
+        session.add(producto)
+        session.flush()
+        session.refresh(producto)
+
+    return producto

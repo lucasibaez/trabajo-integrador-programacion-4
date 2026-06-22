@@ -3,7 +3,8 @@ from typing import List, Annotated
 from fastapi import APIRouter, Depends, Query
 from sqlmodel import Session
 
-from app.db import get_session
+from app.core.db import get_session
+from app.core.dependencies import require_roles
 
 # Schemas
 from app.schemas.ingrediente import (
@@ -27,8 +28,9 @@ router = APIRouter(
     tags=["Ingredientes"]
 )
 
+
 # =========================================================
-# CREATE
+# CREATE (ADMIN)
 # =========================================================
 @router.post(
     "/",
@@ -36,14 +38,10 @@ router = APIRouter(
     status_code=201
 )
 def crear_ingrediente(
-
-    # ✅ REQUEST BODY
     data: IngredienteCreate,
-
-    session: Session = Depends(get_session)
-
+    session: Session = Depends(get_session),
+    user=Depends(require_roles(["ADMIN"]))
 ):
-
     return crear_ingrediente_service(
         session=session,
         data=data
@@ -51,7 +49,7 @@ def crear_ingrediente(
 
 
 # =========================================================
-# GET ALL
+# GET ALL (PUBLICO)
 # =========================================================
 @router.get(
     "/",
@@ -59,19 +57,14 @@ def crear_ingrediente(
     status_code=200
 )
 def listar_ingredientes(
-
-   
     nombre: Annotated[
         str | None,
         Query(description="Filtrar ingredientes por nombre")
     ] = None,
-
     es_alergeno: Annotated[
         bool | None,
         Query(description="Filtrar ingredientes alergénicos")
     ] = None,
-
-    # 📄 PAGINACIÓN
     offset: Annotated[
         int,
         Query(
@@ -79,7 +72,6 @@ def listar_ingredientes(
             description="Desde qué registro comenzar"
         )
     ] = 0,
-
     limit: Annotated[
         int,
         Query(
@@ -88,11 +80,8 @@ def listar_ingredientes(
             description="Cantidad máxima de resultados"
         )
     ] = 10,
-
     session: Session = Depends(get_session)
-
 ):
-
     return listar_ingredientes_service(
         session=session,
         nombre=nombre,
@@ -103,7 +92,7 @@ def listar_ingredientes(
 
 
 # =========================================================
-# GET BY ID
+# GET BY ID (PUBLICO)
 # =========================================================
 @router.get(
     "/{id}",
@@ -111,13 +100,9 @@ def listar_ingredientes(
     status_code=200
 )
 def obtener_ingrediente(
-
     id: int,
-
     session: Session = Depends(get_session)
-
 ):
-
     return obtener_ingrediente_service(
         session=session,
         ingrediente_id=id
@@ -125,7 +110,7 @@ def obtener_ingrediente(
 
 
 # =========================================================
-# UPDATE
+# UPDATE (ADMIN)
 # =========================================================
 @router.put(
     "/{id}",
@@ -133,16 +118,11 @@ def obtener_ingrediente(
     status_code=200
 )
 def actualizar_ingrediente(
-
     id: int,
-
-    
     data: IngredienteUpdate,
-
-    session: Session = Depends(get_session)
-
+    session: Session = Depends(get_session),
+    user=Depends(require_roles(["ADMIN"]))
 ):
-
     return actualizar_ingrediente_service(
         session=session,
         ingrediente_id=id,
@@ -151,20 +131,17 @@ def actualizar_ingrediente(
 
 
 # =========================================================
-# DELETE
+# DELETE (ADMIN)
 # =========================================================
 @router.delete(
     "/{id}",
     status_code=200
 )
 def eliminar_ingrediente(
-
     id: int,
-
-    session: Session = Depends(get_session)
-
+    session: Session = Depends(get_session),
+    user=Depends(require_roles(["ADMIN"]))
 ):
-
     return eliminar_ingrediente_service(
         session=session,
         ingrediente_id=id
@@ -172,7 +149,7 @@ def eliminar_ingrediente(
 
 
 # =========================================================
-# RESTORE
+# RESTORE (ADMIN)
 # =========================================================
 @router.post(
     "/{id}/restaurar",
@@ -180,13 +157,10 @@ def eliminar_ingrediente(
     status_code=200
 )
 def restaurar_ingrediente(
-
     id: int,
-
-    session: Session = Depends(get_session)
-
+    session: Session = Depends(get_session),
+    user=Depends(require_roles(["ADMIN"]))
 ):
-
     return restaurar_ingrediente_service(
         session=session,
         ingrediente_id=id

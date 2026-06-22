@@ -4,31 +4,29 @@ from sqlmodel import Session
 class UnitOfWork:
 
     def __init__(self, session: Session):
-
-        self.session = session
+        self._session = session
 
     # =====================================================
     # ENTRADA AL CONTEXTO
     # =====================================================
     def __enter__(self):
-
-        return self.session
+        return self
 
     # =====================================================
-    # SALIDA DEL CONTEXTO
+    # SALIDA DEL CONTEXTO (COMMIT / ROLLBACK)
     # =====================================================
     def __exit__(self, exc_type, exc_val, exc_tb):
 
-        # =================================================
-        # SI HUBO ERROR → ROLLBACK
-        # =================================================
         if exc_type:
-
-            self.session.rollback()
-
-        # =================================================
-        # SI TODO OK → COMMIT
-        # =================================================
+            self._session.rollback()
         else:
+            self._session.commit()
 
-            self.session.commit()
+        
+
+    # =====================================================
+    # ACCESO A SESSION (nivel bajo controlado)
+    # =====================================================
+    @property
+    def session(self) -> Session:
+        return self._session

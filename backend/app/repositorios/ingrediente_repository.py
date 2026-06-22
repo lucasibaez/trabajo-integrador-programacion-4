@@ -1,3 +1,7 @@
+# =========================================================
+# ingrediente_repository.py
+# =========================================================
+
 from sqlmodel import Session, select
 
 from app.models.ingrediente import Ingrediente
@@ -14,6 +18,7 @@ class IngredienteRepository:
     # =========================================================
     def crear(self, ingrediente: Ingrediente):
         self.session.add(ingrediente)
+        return ingrediente
 
     # =========================================================
     # GET BY ID
@@ -31,10 +36,9 @@ class IngredienteRepository:
         offset: int = 0,
         limit: int = 10
     ):
-
         statement = (
             select(Ingrediente)
-            .where(Ingrediente.deleted_at == None)
+            .where(Ingrediente.deleted_at.is_(None))
         )
 
         if nombre:
@@ -52,10 +56,9 @@ class IngredienteRepository:
         return self.session.exec(statement).all()
 
     # =========================================================
-    # DELETE RELACIONES PRODUCTO-INGREDIENTE
+    # DELETE RELACIONES
     # =========================================================
     def eliminar_relaciones_producto(self, ingrediente_id: int):
-
         self.session.query(ProductoIngrediente).filter(
             ProductoIngrediente.ingrediente_id == ingrediente_id
-        ).delete()
+        ).delete(synchronize_session=False)

@@ -1,0 +1,49 @@
+
+=== 2026-06-15 03:30:01.830670 ===
+{
+  "action": "payment.updated",
+  "data": {
+    "id": "123456789"
+  },
+  "type": "payment"
+}
+
+=== 2026-06-15 03:35:54.239175 ===
+{
+  "action": "payment.updated",
+  "api_version": "v1",
+  "data": {
+    "id": "123456"
+  },
+  "date_created": "2021-11-01T02:02:02Z",
+  "id": "123456",
+  "live_mode": false,
+  "type": "payment",
+  "user_id": 310655765
+}
+
+=== 2026-06-15 03:38:57.461528 ===
+{
+  "action": "payment.created",
+  "api_version": "v1",
+  "data": {
+    "id": "163357791269"
+  },
+  "date_created": "2026-06-15T03:38:56Z",
+  "id": 133313567487,
+  "live_mode": true,
+  "type": "payment",
+  "user_id": "3458460696"
+}
+
+=== 2026-06-15 03:38:57.467076 ===
+{
+  "resource": "163357791269",
+  "topic": "payment"
+}
+
+=== 2026-06-15 03:38:58.054248 ===
+{
+  "resource": "https://api.mercadolibre.com/merchant_orders/41876482934",
+  "topic": "merchant_order"
+}

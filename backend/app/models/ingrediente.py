@@ -11,7 +11,7 @@ class Ingrediente(SQLModel, table=True):
     nombre: str
     descripcion: Optional[str] = None
     es_alergeno: bool = False
-
+    stock_cantidad: int = Field(default=0, nullable=False)
     created_at: datetime = Field(default_factory=datetime.utcnow)
     updated_at: datetime = Field(default_factory=datetime.utcnow)
     deleted_at: Optional[datetime] = None  # ← AGREGAR ESTO
